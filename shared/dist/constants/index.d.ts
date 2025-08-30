@@ -1,0 +1,45 @@
+export declare const MAX_MONTHLY_HOURS = 67;
+export declare const DEFAULT_ADVANCE_PERCENTAGE = 50;
+export declare const MAX_FILE_SIZE: number;
+export declare const ALLOWED_FILE_TYPES: string[];
+export declare const DATE_FORMAT = "dd/MM/yyyy";
+export declare const DATETIME_FORMAT = "dd/MM/yyyy HH:mm";
+export declare const TIME_FORMAT = "HH:mm";
+export declare const MONTH_YEAR_FORMAT = "MM/yyyy";
+export declare const ACADEMIC_YEAR_REGEX: RegExp;
+export declare const MONTH_YEAR_REGEX: RegExp;
+export declare const CONTRACT_NUMBER_PREFIX = "CTR";
+export declare const AMENDMENT_NUMBER_PREFIX = "AMD";
+export declare const BATCH_NUMBER_PREFIX = "BATCH";
+export declare const PAYMENT_CYCLES: readonly ["MONTHLY", "QUARTERLY"];
+export declare const EXPORT_FORMATS: readonly ["CSV", "XML", "JSON", "SEPA"];
+export declare const PASSWORD_MIN_LENGTH = 8;
+export declare const PASSWORD_MAX_LENGTH = 128;
+export declare const NAME_MAX_LENGTH = 100;
+export declare const DESCRIPTION_MAX_LENGTH = 500;
+export declare const NOTES_MAX_LENGTH = 1000;
+export declare const API_VERSION = "v1";
+export declare const DEFAULT_PAGE_SIZE = 20;
+export declare const MAX_PAGE_SIZE = 100;
+export declare const ACCESS_TOKEN_EXPIRY = "15m";
+export declare const REFRESH_TOKEN_EXPIRY = "7d";
+export declare const PASSWORD_RESET_TOKEN_EXPIRY = "1h";
+export declare const RATE_LIMIT_WINDOW: number;
+export declare const RATE_LIMIT_MAX_REQUESTS = 100;
+export declare const UPLOAD_DESTINATIONS: {
+    readonly DOCUMENTS: "documents";
+    readonly AVATARS: "avatars";
+    readonly EXPORTS: "exports";
+};
+export declare const NOTIFICATION_TYPES: {
+    readonly CONTRACT_CREATED: "contract_created";
+    readonly CONTRACT_APPROVED: "contract_approved";
+    readonly CONTRACT_REJECTED: "contract_rejected";
+    readonly HOURS_SUBMITTED: "hours_submitted";
+    readonly HOURS_VALIDATED: "hours_validated";
+    readonly HOURS_CERTIFIED: "hours_certified";
+    readonly PAYMENT_PROCESSED: "payment_processed";
+    readonly DOCUMENT_VALIDATED: "document_validated";
+    readonly BUDGET_THRESHOLD: "budget_threshold";
+};
+//# sourceMappingURL=index.d.ts.map

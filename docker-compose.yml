@@ -1,0 +1,122 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: contract_manager_db
+    environment:
+      POSTGRES_DB: contract_manager
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - contract_manager_network
+
+  # Redis for sessions and caching
+  redis:
+    image: redis:7-alpine
+    container_name: contract_manager_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - contract_manager_network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: contract_manager_backend
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/contract_manager
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: dev-super-secret-jwt-key-change-in-production
+      JWT_REFRESH_SECRET: dev-super-secret-refresh-key-change-in-production
+      CORS_ORIGIN: http://localhost:3000
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./backend:/app
+      - backend_uploads:/app/uploads
+      - backend_logs:/app/logs
+      - /app/node_modules
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - contract_manager_network
+    command: npm run dev
+
+  # Frontend Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: contract_manager_frontend
+    environment:
+      VITE_API_URL: http://localhost:3001/api/v1
+      VITE_APP_NAME: University Contract Manager
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - contract_manager_network
+    command: npm run dev
+
+  # Nginx (for production)
+  nginx:
+    image: nginx:alpine
+    container_name: contract_manager_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/nginx/ssl
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - contract_manager_network
+    profiles:
+      - production
+
+  # Database migrations (run once)
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/contract_manager
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - postgres
+    networks:
+      - contract_manager_network
+    command: npx prisma migrate deploy
+    profiles:
+      - migration
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_uploads:
+  backend_logs:
+
+networks:
+  contract_manager_network:
+    driver: bridge
