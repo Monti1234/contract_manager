@@ -1,0 +1,627 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Multi-tenant base
+model Tenant {
+  id                String    @id @default(uuid())
+  name              String
+  domain            String    @unique
+  isActive          Boolean   @default(true)
+  settings          Json      @default("{}")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  users             User[]
+  students          Student[]
+  contracts         Contract[]
+  budgets           Budget[]
+  payments          Payment[]
+  hoursEntries      HoursEntry[]
+  documents         Document[]
+  activityPlans     ActivityPlan[]
+  auditLogs         AuditLog[]
+
+  @@map("tenants")
+}
+
+model User {
+  id                String    @id @default(uuid())
+  tenantId          String
+  email             String
+  passwordHash      String
+  firstName         String
+  lastName          String
+  role              UserRole
+  isActive          Boolean   @default(true)
+  lastLoginAt       DateTime?
+  profilePicture    String?
+  phone             String?
+  department        String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  // Relations
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student           Student?
+  userPermissions   UserPermission[]
+  refreshTokens     RefreshToken[]
+  passwordResets    PasswordReset[]
+  sessions          Session[]
+  createdContracts  Contract[] @relation("ContractCreator")
+  approvedContracts Contract[] @relation("ContractApprover")
+  validatedHours    HoursEntry[] @relation("HoursValidator")
+  certifiedHours    HoursCertification[] @relation("HoursCertifier")
+  createdBudgets    Budget[] @relation("BudgetCreator")
+  processedPayments Payment[] @relation("PaymentProcessor")
+  auditLogs         AuditLog[]
+
+  @@unique([tenantId, email])
+  @@map("users")
+}
+
+model Permission {
+  id                String    @id @default(uuid())
+  name              String    @unique
+  resource          String
+  action            String
+  description       String?
+  createdAt         DateTime  @default(now())
+
+  // Relations
+  userPermissions   UserPermission[]
+
+  @@map("permissions")
+}
+
+model UserPermission {
+  id           String @id @default(uuid())
+  userId       String
+  permissionId String
+
+  // Relations
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionId])
+  @@map("user_permissions")
+}
+
+model Student {
+  id                      String         @id @default(uuid())
+  tenantId                String
+  userId                  String         @unique
+  studentId               String
+  category                StudentCategory
+  academicYear            String
+  program                 String?
+  yearOfStudy             Int?
+  supervisor              String?
+  isBlocked               Boolean        @default(false)
+  blockReason             String?
+  dossierCompletionPercentage Int        @default(0)
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  // Relations
+  tenant                  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user                    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contracts               Contract[]
+  hoursEntries            HoursEntry[]
+  payments                Payment[]
+  documents               Document[]
+  activities              StudentActivity[]
+  dossier                 StudentDossier?
+
+  @@unique([tenantId, studentId])
+  @@map("students")
+}
+
+model StudentDossier {
+  id                    String    @id @default(uuid())
+  tenantId              String
+  studentId             String    @unique
+  isValidated           Boolean   @default(false)
+  validatedBy           String?
+  validatedAt           DateTime?
+  completionPercentage  Int       @default(0)
+  requiredDocuments     Json      @default("[]")
+  validationNotes       String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  // Relations
+  student               Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("student_dossiers")
+}
+
+model Document {
+  id              String       @id @default(uuid())
+  tenantId        String
+  studentId       String
+  type            DocumentType
+  fileName        String
+  filePath        String
+  fileSize        Int
+  mimeType        String
+  isValidated     Boolean      @default(false)
+  validatedBy     String?
+  validatedAt     DateTime?
+  validationNotes String?
+  expiresAt       DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  tenant          Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student         Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("documents")
+}
+
+model Contract {
+  id              String           @id @default(uuid())
+  tenantId        String
+  studentId       String
+  contractNumber  String           @unique
+  status          ContractStatus   @default(DRAFT)
+  startDate       DateTime
+  endDate         DateTime
+  maxHours        Int
+  hourlyRate      Decimal          @db.Decimal(10, 2)
+  totalBudget     Decimal          @db.Decimal(10, 2)
+  description     String?
+  terms           String?
+  approvedBy      String?
+  approvedAt      DateTime?
+  signedAt        DateTime?
+  createdBy       String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  // Relations
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student         Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  creator         User             @relation("ContractCreator", fields: [createdBy], references: [id])
+  approver        User?            @relation("ContractApprover", fields: [approvedBy], references: [id])
+  activities      ContractActivity[]
+  amendments      ContractAmendment[]
+  hoursEntries    HoursEntry[]
+  payments        Payment[]
+
+  @@map("contracts")
+}
+
+model ContractActivity {
+  id              String    @id @default(uuid())
+  contractId      String
+  activityPlanId  String
+  name            String
+  allocatedHours  Int
+  hourlyRate      Decimal   @db.Decimal(10, 2)
+  description     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  contract        Contract     @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  activityPlan    ActivityPlan @relation(fields: [activityPlanId], references: [id])
+  hoursEntries    HoursEntry[]
+
+  @@map("contract_activities")
+}
+
+model ContractAmendment {
+  id                String         @id @default(uuid())
+  tenantId          String
+  contractId        String
+  amendmentNumber   String         @unique
+  type              AmendmentType
+  description       String
+  changes           Json
+  effectiveDate     DateTime
+  status            ContractStatus @default(PENDING_APPROVAL)
+  approvedBy        String?
+  approvedAt        DateTime?
+  reason            String?
+  createdBy         String
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  // Relations
+  contract          Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@map("contract_amendments")
+}
+
+model Budget {
+  id                String         @id @default(uuid())
+  tenantId          String
+  name              String
+  code              String
+  academicYear      String
+  department        String
+  totalAmount       Decimal        @db.Decimal(12, 2)
+  allocatedAmount   Decimal        @db.Decimal(12, 2) @default(0)
+  spentAmount       Decimal        @db.Decimal(12, 2) @default(0)
+  remainingAmount   Decimal        @db.Decimal(12, 2)
+  isActive          Boolean        @default(true)
+  startDate         DateTime
+  endDate           DateTime
+  ownerId           String
+  createdBy         String
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  // Relations
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner             User           @relation("BudgetCreator", fields: [createdBy], references: [id])
+  activityPlans     ActivityPlan[]
+
+  @@unique([tenantId, code, academicYear])
+  @@map("budgets")
+}
+
+model ActivityPlan {
+  id                String              @id @default(uuid())
+  tenantId          String
+  budgetId          String
+  name              String
+  code              String
+  description       String?
+  allocatedAmount   Decimal             @db.Decimal(10, 2)
+  spentAmount       Decimal             @db.Decimal(10, 2) @default(0)
+  maxStudents       Int
+  currentStudents   Int                 @default(0)
+  hourlyRate        Decimal             @db.Decimal(10, 2)
+  startDate         DateTime
+  endDate           DateTime
+  isActive          Boolean             @default(true)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  // Relations
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  budget            Budget              @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  activities        Activity[]
+  contractActivities ContractActivity[]
+  studentActivities StudentActivity[]
+
+  @@unique([tenantId, code])
+  @@map("activity_plans")
+}
+
+model Activity {
+  id                      String       @id @default(uuid())
+  activityPlanId          String
+  name                    String
+  description             String?
+  type                    ActivityType
+  hourlyRate              Decimal      @db.Decimal(10, 2)
+  maxHoursPerStudent      Int
+  totalAllocatedHours     Int
+  usedHours               Int          @default(0)
+  isActive                Boolean      @default(true)
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  // Relations
+  activityPlan            ActivityPlan @relation(fields: [activityPlanId], references: [id], onDelete: Cascade)
+  studentActivities       StudentActivity[]
+
+  @@map("activities")
+}
+
+model StudentActivity {
+  id                String       @id @default(uuid())
+  tenantId          String
+  studentId         String
+  activityPlanId    String
+  activityId        String
+  startDate         DateTime
+  endDate           DateTime
+  maxHours          Int
+  usedHours         Int          @default(0)
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  // Relations
+  student           Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  activityPlan      ActivityPlan @relation(fields: [activityPlanId], references: [id], onDelete: Cascade)
+  activity          Activity     @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@map("student_activities")
+}
+
+model HoursEntry {
+  id                String              @id @default(uuid())
+  tenantId          String
+  studentId         String
+  contractId        String
+  activityId        String
+  date              DateTime
+  hours             Decimal             @db.Decimal(4, 2)
+  description       String?
+  status            HoursStatus         @default(PROVISIONAL)
+  submittedAt       DateTime?
+  validatedBy       String?
+  validatedAt       DateTime?
+  certifiedBy       String?
+  certifiedAt       DateTime?
+  rejectionReason   String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  // Relations
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student           Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  contract          Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  activity          ContractActivity    @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  validator         User?               @relation("HoursValidator", fields: [validatedBy], references: [id])
+  validations       HoursValidation[]
+  certifications    HoursCertification[] @relation("CertificationHours")
+
+  @@map("hours_entries")
+}
+
+model HoursValidation {
+  id              String      @id @default(uuid())
+  hoursEntryId    String
+  validatedBy     String
+  status          HoursStatus
+  notes           String?
+  validatedAt     DateTime    @default(now())
+
+  // Relations
+  hoursEntry      HoursEntry  @relation(fields: [hoursEntryId], references: [id], onDelete: Cascade)
+
+  @@map("hours_validations")
+}
+
+model HoursCertification {
+  id              String       @id @default(uuid())
+  tenantId        String
+  batchId         String
+  studentId       String
+  monthYear       String
+  totalHours      Decimal      @db.Decimal(6, 2)
+  totalAmount     Decimal      @db.Decimal(10, 2)
+  status          HoursStatus  @default(CERTIFIED)
+  certifiedBy     String?
+  certifiedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  certifier       User?        @relation("HoursCertifier", fields: [certifiedBy], references: [id])
+  hoursEntries    HoursEntry[] @relation("CertificationHours")
+
+  @@unique([tenantId, studentId, monthYear])
+  @@map("hours_certifications")
+}
+
+model Payment {
+  id                String         @id @default(uuid())
+  tenantId          String
+  studentId         String
+  contractId        String
+  batchId           String?
+  type              PaymentType
+  amount            Decimal        @db.Decimal(10, 2)
+  monthYear         String
+  description       String?
+  status            PaymentStatus  @default(SCHEDULED)
+  scheduledDate     DateTime
+  processedDate     DateTime?
+  processedBy       String?
+  referenceNumber   String?
+  exportedAt        DateTime?
+  exportedBy        String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  // Relations
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student           Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  contract          Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  batch             PaymentBatch?  @relation(fields: [batchId], references: [id])
+  processor         User?          @relation("PaymentProcessor", fields: [processedBy], references: [id])
+
+  @@map("payments")
+}
+
+model PaymentBatch {
+  id                String             @id @default(uuid())
+  tenantId          String
+  batchNumber       String             @unique
+  monthYear         String
+  totalAmount       Decimal            @db.Decimal(12, 2)
+  paymentCount      Int
+  status            PaymentBatchStatus @default(DRAFT)
+  scheduledDate     DateTime
+  processedDate     DateTime?
+  processedBy       String?
+  exportedAt        DateTime?
+  exportedBy        String?
+  exportFormat      ExportFormat
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  // Relations
+  payments          Payment[]
+
+  @@map("payment_batches")
+}
+
+// Auth related models
+model RefreshToken {
+  id          String   @id @default(uuid())
+  userId      String
+  token       String   @unique
+  expiresAt   DateTime
+  isRevoked   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model PasswordReset {
+  id          String   @id @default(uuid())
+  userId      String
+  token       String   @unique
+  expiresAt   DateTime
+  isUsed      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_resets")
+}
+
+model Session {
+  id            String   @id @default(uuid())
+  userId        String
+  ipAddress     String
+  userAgent     String
+  lastActivity  DateTime @default(now())
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  // Relations
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  userId      String
+  action      String
+  resource    String
+  resourceId  String?
+  oldValues   Json?
+  newValues   Json?
+  ipAddress   String
+  userAgent   String
+  createdAt   DateTime @default(now())
+
+  // Relations
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("audit_logs")
+}
+
+// Enums
+enum UserRole {
+  STUDENT
+  HR_MANAGER
+  DEPARTMENT_MANAGER
+  FINANCE_OFFICER
+  SYSTEM_ADMIN
+  RAF
+  SUPERVISOR
+}
+
+enum StudentCategory {
+  DOCTORAL
+  MASTERS
+  UNDERGRADUATE
+  TUTOR
+  RESEARCH_ASSISTANT
+  TEACHING_ASSISTANT
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+  EXPIRED
+}
+
+enum DocumentType {
+  ID_CARD
+  STUDENT_CARD
+  TAX_FORM
+  BANK_DETAILS
+  CERTIFICATE
+  CONTRACT
+  AMENDMENT
+}
+
+enum HoursStatus {
+  PROVISIONAL
+  COMPLETED
+  CERTIFIED
+  IN_PAYMENT_PROCESS
+  PAID
+  REJECTED
+}
+
+enum PaymentType {
+  ADVANCE
+  BALANCE
+  FINAL
+}
+
+enum PaymentStatus {
+  SCHEDULED
+  PROCESSING
+  EXPORTED
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum PaymentBatchStatus {
+  DRAFT
+  READY
+  PROCESSING
+  EXPORTED
+  COMPLETED
+  FAILED
+}
+
+enum ExportFormat {
+  CSV
+  XML
+  JSON
+  SEPA
+}
+
+enum AmendmentType {
+  HOURS_CHANGE
+  RATE_CHANGE
+  PERIOD_EXTENSION
+  ACTIVITY_CHANGE
+  SUSPENSION
+  TERMINATION
+}
+
+enum ActivityType {
+  TEACHING
+  TUTORING
+  RESEARCH
+  ADMINISTRATIVE
+  TECHNICAL_SUPPORT
+  EVENT_SUPPORT
+  OTHER
+}
